@@ -389,7 +389,15 @@ export class D1Registry implements ApiRegistry {
       params.push(validated.owner)
     }
 
-    query += ` ORDER BY ${validated.sort} ${validated.order.toUpperCase()}`
+    // Map sort fields to actual columns or JSON paths
+    const sortMapping: Record<string, string> = {
+      name: "json_extract(data, '$.name')",
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+      popularity: 'created_at', // fallback for now
+    }
+    const sortColumn = sortMapping[validated.sort] || 'created_at'
+    query += ` ORDER BY ${sortColumn} ${validated.order.toUpperCase()}`
     query += ` LIMIT ? OFFSET ?`
     params.push(validated.limit, validated.offset)
 
@@ -418,11 +426,20 @@ export class D1Registry implements ApiRegistry {
     const validated = filter ? ApiFilterSchema.parse(filter) : ApiFilterSchema.parse({})
     const searchPattern = `%${query}%`
 
+    // Map sort fields to actual columns or JSON paths
+    const sortMapping: Record<string, string> = {
+      name: "json_extract(data, '$.name')",
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+      popularity: 'created_at',
+    }
+    const sortColumn = sortMapping[validated.sort] || 'created_at'
+
     const result = await this.db
       .prepare(
         `SELECT data FROM apis
          WHERE (json_extract(data, '$.name') LIKE ? OR json_extract(data, '$.description') LIKE ? OR slug LIKE ?)
-         ORDER BY ${validated.sort} ${validated.order.toUpperCase()}
+         ORDER BY ${sortColumn} ${validated.order.toUpperCase()}
          LIMIT ? OFFSET ?`
       )
       .bind(searchPattern, searchPattern, searchPattern, validated.limit, validated.offset)
