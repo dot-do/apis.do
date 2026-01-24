@@ -1,0 +1,53 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "apis-do",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-01-24",
+  "account_id": "b6641681fe423910342b9ffa1364c76d",
+
+  "routes": [
+    { "pattern": "apis.do/*", "zone_name": "apis.do" }
+  ],
+
+  "vars": {
+    "ENVIRONMENT": "production"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "apis-do-registry",
+      "database_id": "placeholder-create-with-wrangler"
+    }
+  ],
+
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "placeholder-create-with-wrangler"
+    }
+  ],
+
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS",
+      "dataset": "apis-do"
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "API_REGISTRY",
+        "class_name": "ApiRegistryDO"
+      }
+    ]
+  },
+
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_classes": ["ApiRegistryDO"]
+    }
+  ]
+}
