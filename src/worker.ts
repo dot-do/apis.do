@@ -8,6 +8,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createRegistry, type ApiRegistry } from './registry/index.js'
 import type { ApiMetadata, ApiFilter, RegisterApiRequest } from './types/index.js'
+import { keys, billing, analytics } from './routes/index.js'
 
 // =============================================================================
 // Types
@@ -57,6 +58,7 @@ app.get('/', (c) => {
     },
     data: {
       endpoints: {
+        // Registry
         list: 'GET /apis',
         search: 'GET /apis/search?q=...',
         get: 'GET /apis/:id',
@@ -65,6 +67,29 @@ app.get('/', (c) => {
         delete: 'DELETE /apis/:id',
         publish: 'POST /apis/:id/publish',
         sync: 'POST /apis/:id/sync',
+
+        // Keys
+        verifyKey: 'POST /keys/verify',
+        createKey: 'POST /keys',
+        listKeys: 'GET /keys',
+        revokeKey: 'DELETE /keys/:id',
+
+        // Billing
+        listPlans: 'GET /billing/plans?apiId=...',
+        createPlan: 'POST /billing/plans',
+        subscribe: 'POST /billing/subscriptions',
+        listSubscriptions: 'GET /billing/subscriptions',
+        cancelSubscription: 'DELETE /billing/subscriptions/:id',
+        recordUsage: 'POST /billing/usage',
+        getUsage: 'GET /billing/usage?apiId=...',
+        addCredits: 'POST /billing/credits',
+
+        // Analytics
+        recordEvent: 'POST /analytics/events',
+        getSummary: 'GET /analytics/summary?apiId=...',
+        getTimeseries: 'GET /analytics/timeseries?apiId=...',
+        listRules: 'GET /analytics/rules?apiId=...',
+        createRule: 'POST /analytics/rules',
       },
       docs: 'https://apis.do/docs',
     },
@@ -318,6 +343,24 @@ app.get('/tags', async (c) => {
     data: tags,
   })
 })
+
+// =============================================================================
+// API Key Management
+// =============================================================================
+
+app.route('/keys', keys)
+
+// =============================================================================
+// Billing & Monetization
+// =============================================================================
+
+app.route('/billing', billing)
+
+// =============================================================================
+// Analytics & Governance
+// =============================================================================
+
+app.route('/analytics', analytics)
 
 // =============================================================================
 // Health & Status

@@ -67,6 +67,312 @@ export const RateLimitSchema = z.object({
   burst: z.number().optional(),
 })
 
+// =============================================================================
+// API Key Management (Unkey-inspired)
+// =============================================================================
+
+/**
+ * API key metadata
+ */
+export const ApiKeySchema = z.object({
+  id: z.string(),
+  apiId: z.string(),
+  keyHash: z.string(), // Hashed key for verification (never store raw)
+  prefix: z.string(), // First 8 chars for identification (e.g., "apis_do_")
+  name: z.string().optional(),
+  ownerId: z.string(),
+
+  // Permissions
+  permissions: z.array(z.string()).default([]), // e.g., ["read", "write", "admin"]
+  roles: z.array(z.string()).default([]), // e.g., ["developer", "tester"]
+
+  // Rate limiting (per-key overrides)
+  rateLimit: RateLimitSchema.optional(),
+
+  // Usage limits
+  remaining: z.number().optional(), // Remaining uses (null = unlimited)
+  refillRate: z.number().optional(), // Uses refilled per interval
+  refillInterval: z.number().optional(), // Refill interval in seconds
+
+  // Metadata
+  meta: z.record(z.string(), z.unknown()).optional(),
+
+  // Lifecycle
+  expiresAt: z.string().datetime().optional(),
+  revokedAt: z.string().datetime().optional(),
+  lastUsedAt: z.string().datetime().optional(),
+  createdAt: z.string().datetime(),
+})
+
+export type ApiKey = z.infer<typeof ApiKeySchema>
+
+/**
+ * Key verification request
+ */
+export const VerifyKeyRequestSchema = z.object({
+  key: z.string(),
+  apiId: z.string().optional(),
+  requiredPermissions: z.array(z.string()).optional(),
+})
+
+export type VerifyKeyRequest = z.infer<typeof VerifyKeyRequestSchema>
+
+/**
+ * Key verification response
+ */
+export const VerifyKeyResponseSchema = z.object({
+  valid: z.boolean(),
+  keyId: z.string().optional(),
+  ownerId: z.string().optional(),
+  permissions: z.array(z.string()).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+  remaining: z.number().optional(),
+  rateLimit: z.object({
+    remaining: z.number(),
+    reset: z.number(), // Unix timestamp
+  }).optional(),
+  error: z.object({
+    code: z.enum(['NOT_FOUND', 'EXPIRED', 'REVOKED', 'RATE_LIMITED', 'INSUFFICIENT_PERMISSIONS', 'INVALID']),
+    message: z.string(),
+  }).optional(),
+})
+
+export type VerifyKeyResponse = z.infer<typeof VerifyKeyResponseSchema>
+
+// =============================================================================
+// Billing & Monetization (Moesif-inspired)
+// =============================================================================
+
+/**
+ * Billing meter - tracks usage for billing purposes
+ */
+export const BillingMeterSchema = z.object({
+  id: z.string(),
+  apiId: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  description: z.string().optional(),
+
+  // What to track
+  event: z.string(), // Event name to track (e.g., "api.call", "tokens.used")
+  aggregation: z.enum(['count', 'sum', 'unique', 'max']),
+  valueField: z.string().optional(), // Field to aggregate (for sum/max)
+
+  // Filters
+  filters: z.array(z.object({
+    field: z.string(),
+    operator: z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'contains']),
+    value: z.unknown(),
+  })).optional(),
+
+  // Reset period
+  resetPeriod: z.enum(['hour', 'day', 'week', 'month', 'never']).default('month'),
+
+  createdAt: z.string().datetime(),
+})
+
+export type BillingMeter = z.infer<typeof BillingMeterSchema>
+
+/**
+ * Pricing plan/tier
+ */
+export const PlanSchema = z.object({
+  id: z.string(),
+  apiId: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  description: z.string().optional(),
+
+  // Pricing
+  type: z.enum(['free', 'flat', 'tiered', 'usage']),
+  price: z.number().optional(), // Base price in cents
+  currency: z.string().default('usd'),
+  interval: z.enum(['month', 'year']).optional(),
+
+  // Included usage
+  includedUsage: z.record(z.string(), z.number()).optional(), // meterId -> amount
+
+  // Overage pricing
+  overage: z.object({
+    meterId: z.string(),
+    unitPrice: z.number(), // Price per unit in cents
+    unitSize: z.number().default(1), // Units per charge
+  }).optional(),
+
+  // Rate limits for this plan
+  rateLimit: RateLimitSchema.optional(),
+
+  // Features/permissions enabled
+  features: z.array(z.string()).default([]),
+
+  // Display
+  highlighted: z.boolean().default(false),
+  sortOrder: z.number().default(0),
+
+  createdAt: z.string().datetime(),
+})
+
+export type Plan = z.infer<typeof PlanSchema>
+
+/**
+ * Subscription - links a user/org to a plan
+ */
+export const SubscriptionSchema = z.object({
+  id: z.string(),
+  apiId: z.string(),
+  planId: z.string(),
+  subscriberId: z.string(),
+  subscriberType: z.enum(['user', 'org']),
+
+  status: z.enum(['active', 'past_due', 'canceled', 'trialing']),
+
+  // Billing period
+  currentPeriodStart: z.string().datetime(),
+  currentPeriodEnd: z.string().datetime(),
+
+  // Usage in current period
+  usage: z.record(z.string(), z.number()).default({}), // meterId -> amount
+
+  // Credits (separate from usage-based billing)
+  credits: z.number().default(0),
+
+  // External billing reference
+  externalId: z.string().optional(), // Stripe subscription ID, etc.
+
+  createdAt: z.string().datetime(),
+  canceledAt: z.string().datetime().optional(),
+})
+
+export type Subscription = z.infer<typeof SubscriptionSchema>
+
+// =============================================================================
+// Analytics & Events (Moesif-inspired)
+// =============================================================================
+
+/**
+ * API event - single API call record
+ */
+export const ApiCallEventSchema = z.object({
+  id: z.string(),
+  apiId: z.string(),
+  keyId: z.string().optional(),
+  userId: z.string().optional(),
+
+  // Request
+  method: z.string(),
+  path: z.string(),
+  query: z.record(z.string(), z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  bodySize: z.number().optional(),
+
+  // Response
+  statusCode: z.number(),
+  responseSize: z.number().optional(),
+  latencyMs: z.number(),
+
+  // Context
+  ip: z.string().optional(),
+  userAgent: z.string().optional(),
+  country: z.string().optional(),
+  region: z.string().optional(),
+
+  // Billing
+  meteredUsage: z.record(z.string(), z.number()).optional(), // meterId -> value
+
+  timestamp: z.string().datetime(),
+})
+
+export type ApiCallEvent = z.infer<typeof ApiCallEventSchema>
+
+/**
+ * Governance rule - automated enforcement
+ */
+export const GovernanceRuleSchema = z.object({
+  id: z.string(),
+  apiId: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  enabled: z.boolean().default(true),
+
+  // Trigger conditions
+  trigger: z.object({
+    event: z.string(), // Event type
+    conditions: z.array(z.object({
+      field: z.string(),
+      operator: z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'contains', 'matches']),
+      value: z.unknown(),
+    })),
+    threshold: z.number().optional(), // For rate-based rules
+    window: z.number().optional(), // Time window in seconds
+  }),
+
+  // Action to take
+  action: z.object({
+    type: z.enum(['block', 'throttle', 'alert', 'webhook', 'tag']),
+    config: z.record(z.string(), z.unknown()).optional(),
+  }),
+
+  createdAt: z.string().datetime(),
+})
+
+export type GovernanceRule = z.infer<typeof GovernanceRuleSchema>
+
+// =============================================================================
+// SDK Generation (Speakeasy-inspired)
+// =============================================================================
+
+/**
+ * SDK configuration for code generation
+ */
+export const SdkConfigSchema = z.object({
+  apiId: z.string(),
+
+  // Languages to generate
+  languages: z.array(z.enum([
+    'typescript', 'javascript', 'python', 'go', 'rust',
+    'java', 'csharp', 'ruby', 'php', 'swift', 'kotlin'
+  ])),
+
+  // Package naming
+  packageName: z.string(),
+  packageVersion: z.string().optional(),
+
+  // Generation options
+  options: z.object({
+    // Client style
+    clientStyle: z.enum(['class', 'functions', 'builder']).default('class'),
+
+    // Async handling
+    asyncStyle: z.enum(['promise', 'async-await', 'callback']).optional(),
+
+    // Error handling
+    errorStyle: z.enum(['throw', 'result', 'either']).default('throw'),
+
+    // Include features
+    includeTypes: z.boolean().default(true),
+    includeValidation: z.boolean().default(true),
+    includeExamples: z.boolean().default(true),
+    includeDocs: z.boolean().default(true),
+
+    // Customization
+    baseUrlOverride: z.string().optional(),
+    customHeaders: z.record(z.string(), z.string()).optional(),
+  }).optional(),
+
+  // Publishing
+  publish: z.object({
+    npm: z.boolean().default(false),
+    pypi: z.boolean().default(false),
+    cargo: z.boolean().default(false),
+    nuget: z.boolean().default(false),
+  }).optional(),
+
+  createdAt: z.string().datetime(),
+  lastGeneratedAt: z.string().datetime().optional(),
+})
+
+export type SdkConfig = z.infer<typeof SdkConfigSchema>
+
 /**
  * API metadata - complete description of an API
  */
@@ -107,6 +413,27 @@ export const ApiMetadataSchema = z.object({
   // Testing
   testingEnabled: z.boolean().default(false),
   testEndpoint: z.string().optional(), // e.g., /qa
+
+  // Monetization
+  monetization: z.object({
+    enabled: z.boolean().default(false),
+    plans: z.array(z.string()).default([]), // Plan IDs
+    defaultPlan: z.string().optional(),
+    requireSubscription: z.boolean().default(false),
+  }).optional(),
+
+  // SDK
+  sdk: z.object({
+    enabled: z.boolean().default(false),
+    languages: z.array(z.string()).default([]),
+    packageName: z.string().optional(),
+  }).optional(),
+
+  // Analytics
+  analytics: z.object({
+    enabled: z.boolean().default(true),
+    retentionDays: z.number().default(90),
+  }).optional(),
 
   // Timestamps
   createdAt: z.string().datetime(),
@@ -241,3 +568,10 @@ export type ApiEvent =
   | { type: 'deployment.started'; deployment: DeploymentStatus }
   | { type: 'deployment.completed'; deployment: DeploymentStatus }
   | { type: 'deployment.failed'; deployment: DeploymentStatus; error: string }
+  | { type: 'key.created'; key: Omit<ApiKey, 'keyHash'> }
+  | { type: 'key.revoked'; keyId: string; apiId: string }
+  | { type: 'key.verified'; keyId: string; apiId: string; valid: boolean }
+  | { type: 'subscription.created'; subscription: Subscription }
+  | { type: 'subscription.canceled'; subscription: Subscription }
+  | { type: 'usage.recorded'; apiId: string; meterId: string; value: number }
+  | { type: 'governance.triggered'; ruleId: string; apiId: string; action: string }
